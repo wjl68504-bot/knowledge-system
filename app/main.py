@@ -1,3 +1,5 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from sqlalchemy import text
 
@@ -5,13 +7,17 @@ from app.database.connection import engine
 from app.models import Base
 from app.routers import auth, knowledge, user
 
-app = FastAPI(title="Knowledge System API", version="0.1.0")
 
-
-@app.on_event("startup")
-async def create_tables():
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """应用启动时创建缺失的表，关闭时释放连接池。"""
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+    yield
+    await engine.dispose()
+
+
+app = FastAPI(title="Knowledge System API", version="0.1.0", lifespan=lifespan)
 
 
 @app.get("/", tags=["health"])

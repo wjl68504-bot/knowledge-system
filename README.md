@@ -12,12 +12,14 @@
 | ORM | SQLAlchemy 2.0 异步（AsyncSession + aiomysql） |
 | 认证 | bcrypt 密码哈希 + JWT（PyJWT） |
 | 数据库 | MySQL 8.0 |
+| 测试 | pytest + pytest-asyncio + httpx（ASGI 直连，不启动真实端口） |
+| 部署 | Docker + docker-compose |
 
 ## 目录结构
 
 ```
 app/
-├── main.py                 # 应用入口：创建 app、启动建表、挂载路由
+├── main.py                 # 应用入口：lifespan 建表、挂载路由
 ├── config.py               # 配置：读取 .env（密钥、过期时间）
 ├── models.py               # ORM 模型：users / knowledge（一对多）
 ├── schemas.py              # Pydantic 模型（请求 / 响应 / 分页）
@@ -27,6 +29,13 @@ app/
     ├── auth.py             # 注册、登录、get_current_user 依赖
     ├── user.py             # 用户资料接口（需登录）
     └── knowledge.py        # 知识条目接口（需登录，且只能操作自己的）
+
+tests/
+├── conftest.py             # 测试库建库建表、依赖覆盖、客户端与登录夹具
+├── test_auth.py            # 注册 / 登录 / 未认证
+└── test_knowledge.py       # 条目 CRUD + 越权隔离 + 分页
+
+Dockerfile / docker-compose.yml / requirements-dev.txt / pytest.ini
 ```
 
 ## 快速开始
@@ -40,7 +49,7 @@ python -m venv .venv
 pip install -r requirements.txt
 
 # 3. 配置：复制 .env.example 为 .env，填写数据库信息和 SECRET_KEY
-#    SECRET_KEY 可以用 python -c "import secrets; print(secrets.token_hex(32))" 生成
+#    SECRET_KEY 生成：python -c "import secrets; print(secrets.token_hex(32))"
 
 # 4. 启动服务
 uvicorn app.main:app --reload
@@ -89,6 +98,40 @@ uvicorn app.main:app --reload
 }
 ```
 
+## 测试
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+```
+22 passed in 8.9s
+```
+
+测试特性：
+
+- 使用**独立的测试库** `knowledge_system_test`（自动创建、自动建表），不污染开发库；
+- 通过 `app.dependency_overrides[get_db]` 把数据库依赖替换成测试库会话；
+- 用 `NullPool` 避免异步测试中连接跨事件循环复用（`Event loop is closed`）；
+- 每个用例前清空表，用例之间互不影响；
+- 覆盖越权场景：他人条目返回 404、改他人资料返回 403、无 token 返回 401。
+
+## Docker 部署
+
+```bash
+docker compose up -d --build
+# API:    http://127.0.0.1:8000/docs
+# MySQL:  127.0.0.1:3307 (root/rootpass)
+```
+
+说明：
+
+- `db` 服务带 healthcheck，`api` 通过 `depends_on: condition: service_healthy` 等 MySQL 就绪后再启动；
+- 容器内通过环境变量注入数据库配置与 `SECRET_KEY`，不依赖 `.env` 文件；
+- 宿主机端口用 **3307**，避免和本机已安装的 MySQL（3306）冲突；
+- 数据持久化在 `mysql_data` 卷中，`docker compose down` 不会丢数据（加 `-v` 才会删）。
+
 ## 设计说明
 
 - **异步会话**：`async_sessionmaker(expire_on_commit=False)`，避免提交后访问属性触发异步懒加载（`MissingGreenlet`）。
@@ -109,5 +152,7 @@ uvicorn app.main:app --reload
 - [x] 知识条目与用户的一对多关系
 - [x] 注册登录（bcrypt 哈希）
 - [x] JWT 认证与越权校验
-- [ ] 单元测试（pytest）
-- [ ] Docker 化与部署
+- [x] pytest 测试（22 个用例）
+- [x] Docker 化（Dockerfile + docker-compose）
+- [ ] 部署到云服务器
+- [ ] Redis 缓存
