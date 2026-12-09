@@ -1,21 +1,14 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import select, func
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.connection import get_db
 from app.models import User
-from app.schemas import UserCreate, UserOut, UserPage
+from app.routers.auth import get_current_user
+from app.schemas import UserOut, UserPage, UserUpdate
 
-router = APIRouter()
-
-
-@router.post("/user", response_model=UserOut)
-async def create_user(user: UserCreate, db: AsyncSession = Depends(get_db)):
-    new_user = User(username=user.username)
-    db.add(new_user)
-    await db.commit()
-    await db.refresh(new_user)
-    return {"id": new_user.id, "username": new_user.username}
+# 路由级依赖：这个文件里所有接口都必须先通过 get_current_user（即必须带 token）
+router = APIRouter(dependencies=[Depends(get_current_user)])
 
 
 @router.get("/users", response_model=UserPage)
@@ -24,47 +17,61 @@ async def get_users(
         page_size: int = Query(10, ge=1, le=100, description="每页条数，最多100"),
         db: AsyncSession = Depends(get_db)):
 
-    total_result = await db.execute(select(func.count(User.id)))
-    total = total_result.scalar()
+    total = (await db.execute(select(func.count(User.id)))).scalar()
 
-    offset = (page - 1) * page_size
-    results = await db.execute(select(User).offset(offset).limit(page_size))
-    users = results.scalars().all()
+    users = (await db.execute(
+        select(User).offset((page - 1) * page_size).limit(page_size)
+    )).scalars().all()
 
-    return {
-        "total": total,
-        "page": page,
-        "page_size": page_size,
-        "items": users,
-    }
+    return {"total": total, "page": page, "page_size": page_size, "items": users}
+
+
+# 注意：/user/me 必须写在 /user/{user_id} 之前，否则 "me" 会被当成 user_id 匹配走
+@router.get("/user/me", response_model=UserOut)
+async def get_me(current_user: User = Depends(get_current_user)):
+    return current_user
 
 
 @router.get("/user/{user_id}", response_model=UserOut)
 async def get_user(user_id: int, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(User).where(User.id == user_id))
-    user = result.scalar_one_or_none()
+    user = await db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
+    return user
+
+
+@router.put("/user/{user_id}", response_model=UserOut)
+async def update_user(
+        user_id: int,
+        data: UserUpdate,
+        current_user: User = Depends(get_current_user),
+        db: AsyncSession = Depends(get_db)):
+
+    if user_id != current_user.id:
+        raise HTTPException(status_code=403, detail="You can only update your own profile")
+
+    user = await db.get(User, user_id)
+    if user is None:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    user.username = data.username
+    await db.commit()
     return user
 
 
 @router.delete("/user/{user_id}")
-async def delete_user(user_id: int, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(User).where(User.id == user_id))
-    user = result.scalar_one_or_none()
+async def delete_user(
+        user_id: int,
+        current_user: User = Depends(get_current_user),
+        db: AsyncSession = Depends(get_db)):
+
+    if user_id != current_user.id:
+        raise HTTPException(status_code=403, detail="You can only delete your own account")
+
+    user = await db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
+
     await db.delete(user)
     await db.commit()
     return {"message": "User deleted"}
-
-
-@router.put("/user/{user_id}", response_model=UserOut)
-async def update_user(user_id: int, user_data: UserCreate, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(User).where(User.id == user_id))
-    user = result.scalar_one_or_none()
-    if user is None:
-        raise HTTPException(status_code=404, detail="User not found")
-    user.username = user_data.username
-    await db.commit()
-    return user

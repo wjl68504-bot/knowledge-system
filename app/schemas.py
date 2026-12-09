@@ -37,3 +37,20 @@ class KnowledgePage(BaseModel):
     page: int
     page_size: int
     items: list[KnowledgeOut]
+
+class UserRegister(BaseModel):
+    username: str = Field(..., min_length=2, max_length=50, description="用户名")
+    password: str = Field(..., min_length=6, max_length=32, description="密码")
+
+class UserLogin(BaseModel):
+    username: str
+    password: str
+
+
+class UserUpdate(BaseModel):
+    username: str = Field(..., min_length=2, max_length=50, description="用户名")
+
+
+class TokenOut(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
