@@ -1,5 +1,5 @@
 from pydantic import BaseModel,Field,ConfigDict
-
+from datetime import datetime
 
 class UserCreate(BaseModel):
     username: str = Field(..., min_length=2, max_length=50, description="用户名")
@@ -16,3 +16,24 @@ class UserPage(BaseModel):
     page: int
     page_size: int
     items: list[UserOut]
+
+class KnowledgeCreate(BaseModel):
+    title: str = Field(..., min_length=1, max_length=200, description="标题")
+    content: str = Field(..., min_length=1, description="内容")
+
+
+class KnowledgeOut(BaseModel):
+    id: int
+    title: str
+    content: str
+    user_id: int
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class KnowledgePage(BaseModel):
+    total: int
+    page: int
+    page_size: int
+    items: list[KnowledgeOut]
