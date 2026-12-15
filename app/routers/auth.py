@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+﻿from datetime import datetime, timedelta, timezone
 
 import bcrypt
 import jwt
@@ -12,7 +12,7 @@ from app.database.connection import get_db
 from app.models import User
 from app.schemas import TokenOut, UserLogin, UserOut, UserRegister
 
-router = APIRouter()
+router = APIRouter(tags=["认证"])
 
 # Swagger 右上角的 Authorize 按钮：从请求头 Authorization: Bearer <token> 里取凭证
 bearer_scheme = HTTPBearer(auto_error=False)

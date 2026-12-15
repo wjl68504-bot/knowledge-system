@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+﻿from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -8,7 +8,7 @@ from app.routers.auth import get_current_user
 from app.schemas import UserOut, UserPage, UserUpdate
 
 # 路由级依赖：这个文件里所有接口都必须先通过 get_current_user（即必须带 token）
-router = APIRouter(dependencies=[Depends(get_current_user)])
+router = APIRouter(dependencies=[Depends(get_current_user)], tags=["用户"])
 
 
 @router.get("/users", response_model=UserPage)

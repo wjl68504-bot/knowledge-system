@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+﻿from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -7,7 +7,7 @@ from app.models import Knowledge, User
 from app.routers.auth import get_current_user
 from app.schemas import KnowledgeCreate, KnowledgeOut, KnowledgePage
 
-router = APIRouter()
+router = APIRouter(tags=["知识条目"])
 
 
 async def get_own_item_or_404(item_id: int, current_user: User, db: AsyncSession) -> Knowledge:
