@@ -72,7 +72,7 @@ uvicorn app.main:app --reload
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | POST | `/knowledge` | 新建条目，归属当前用户 |
-| GET | `/knowledge` | 分页列出自己的条目 |
+| GET | `/knowledge` | 分页列出自己的条目，支持 `keyword` 按标题/内容模糊搜索 |
 | GET | `/knowledge/{item_id}` | 查看自己的某条 |
 | PUT | `/knowledge/{item_id}` | 修改自己的某条 |
 | DELETE | `/knowledge/{item_id}` | 删除自己的某条 |
@@ -148,6 +148,7 @@ docker compose up -d --build
 
 - **2026-12-09** 完成用户模块、知识条目一对多关系、JWT 鉴权与越权校验；补 22 个 pytest 用例与 Docker 配置。
 - **2026-12-15** Swagger 接口按模块分组（认证 / 用户 / 知识条目），便于联调时定位；README 补充开发记录。
+- **2026-12-23** 知识条目列表支持 `keyword` 关键词搜索（标题或内容，转义 `%` / `_` 通配符），补 3 个搜索用例。
 
 ## 开发进度
 
