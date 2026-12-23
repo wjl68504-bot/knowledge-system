@@ -1,5 +1,5 @@
-﻿from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, select
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.connection import get_db
@@ -8,6 +8,12 @@ from app.routers.auth import get_current_user
 from app.schemas import KnowledgeCreate, KnowledgeOut, KnowledgePage
 
 router = APIRouter(tags=["知识条目"])
+
+
+def _like_pattern(keyword: str) -> str:
+    """把用户输入转成 LIKE 模式，转义 % 和 _，避免被当成通配符。"""
+    escaped = keyword.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
 
 
 async def get_own_item_or_404(item_id: int, current_user: User, db: AsyncSession) -> Knowledge:
@@ -34,16 +40,25 @@ async def create_knowledge(
 async def list_knowledge(
         page: int = Query(1, ge=1, description="页码"),
         page_size: int = Query(10, ge=1, le=100, description="每页条数"),
+        keyword: str | None = Query(None, max_length=100, description="按标题或内容模糊搜索"),
         current_user: User = Depends(get_current_user),
         db: AsyncSession = Depends(get_db)):
 
+    conditions = [Knowledge.user_id == current_user.id]
+    if keyword:
+        pattern = _like_pattern(keyword)
+        conditions.append(or_(
+            Knowledge.title.like(pattern, escape="\\"),
+            Knowledge.content.like(pattern, escape="\\"),
+        ))
+
     total = (await db.execute(
-        select(func.count(Knowledge.id)).where(Knowledge.user_id == current_user.id)
+        select(func.count(Knowledge.id)).where(*conditions)
     )).scalar()
 
     items = (await db.execute(
         select(Knowledge)
-        .where(Knowledge.user_id == current_user.id)
+        .where(*conditions)
         .order_by(Knowledge.id.desc())
         .offset((page - 1) * page_size)
         .limit(page_size)

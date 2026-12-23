@@ -104,3 +104,38 @@ async def test_cannot_update_others_profile(client, make_auth):
 
     r = await client.put(f"/user/{bob_id}", json={"username": "hacked"}, headers=alice)
     assert r.status_code == 403
+
+
+async def test_search_matches_title_or_content(client, make_auth):
+    headers = await make_auth()
+    await client.post("/knowledge", json={"title": "Python 笔记", "content": "x"}, headers=headers)
+    await client.post("/knowledge", json={"title": "数据库", "content": "MySQL 索引"}, headers=headers)
+    await client.post("/knowledge", json={"title": "其他", "content": "无关"}, headers=headers)
+
+    r = await client.get("/knowledge", params={"keyword": "python"}, headers=headers)
+    assert r.status_code == 200
+    assert r.json()["total"] == 1
+    assert r.json()["items"][0]["title"] == "Python 笔记"
+
+    r = await client.get("/knowledge", params={"keyword": "MySQL"}, headers=headers)
+    assert r.json()["total"] == 1
+    assert r.json()["items"][0]["title"] == "数据库"
+
+
+async def test_search_does_not_leak_others_items(client, make_auth):
+    alice = await make_auth("alice")
+    bob = await make_auth("bob")
+    await client.post("/knowledge", json={"title": "secret python", "content": "x"}, headers=alice)
+
+    r = await client.get("/knowledge", params={"keyword": "python"}, headers=bob)
+    assert r.json()["total"] == 0
+
+
+async def test_search_escapes_wildcards(client, make_auth):
+    headers = await make_auth()
+    await client.post("/knowledge", json={"title": "100% 完成", "content": "x"}, headers=headers)
+    await client.post("/knowledge", json={"title": "abc", "content": "y"}, headers=headers)
+
+    r = await client.get("/knowledge", params={"keyword": "100%"}, headers=headers)
+    assert r.json()["total"] == 1
+    assert r.json()["items"][0]["title"] == "100% 完成"
